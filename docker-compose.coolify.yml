@@ -1,0 +1,7 @@
+services:
+  testbv:
+    image: 10.8.0.1:8090/dev/testbv:latest
+    pull_policy: always
+    restart: unless-stopped
+    expose:
+      - "4000"
