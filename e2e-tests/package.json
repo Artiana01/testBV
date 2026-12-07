@@ -125,12 +125,15 @@
     "debug": "PWDEBUG=1 playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.59.1",
+    "@playwright/test": "1.59.1",
     "dotenv": "^16.4.5",
     "typescript": "^5.4.5"
   },
   "dependencies": {
     "nodemailer": "^10.4.0",
     "pg": "^8.22.0"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.0"
   }
 }

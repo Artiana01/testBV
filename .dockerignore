@@ -1,16 +1,16 @@
-# Dépendances - jamais dans l'image
 **/node_modules
+**/.git
+**/.npm
+**/.cache
+**/.scannerwork
 
-# Fichiers .env - secrets, jamais dans l'image
 **/.env
-**/.env.local
-**/.env.production
+**/.env.*
+!**/.env.example
 
-# Sessions Playwright sauvegardées - régénérées à chaque démarrage
+# Les etats de connexion contiennent des cookies ; conserver le code des dossiers auth.
 **/auth/*.json
-**/auth/
 
-# Résultats de tests - trop lourds, inutiles dans l'image
 **/test-results
 **/playwright-report
 **/playwright-report-bvtech
@@ -21,7 +21,4 @@
 **/playwright-report-bvportage-freelance
 **/playwright-report-creerailleurs
 **/playwright-report-launchpad
-
-# Traces et screenshots - artefacts locaux
-**/trace.zip
-**/*.webm
+**/playwright-report-buildnivo
