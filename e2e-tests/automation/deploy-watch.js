@@ -82,31 +82,69 @@ async function openStore({ dryRun, signal, pool = require('../database/db').pool
   }
 }
 
-async function getDigest(image, { auth, fetchImpl = fetch, timeoutMs = 10000 } = {}) {
-  // Les images buildx sont poussees en manifest-list/OCI index ; sans ces
-  // types dans Accept, le registre repond quand meme 200 mais omet l'en-tete
-  // Docker-Content-Digest.
-  const headers = {
-    Accept: [
-      'application/vnd.oci.image.index.v1+json',
-      'application/vnd.docker.distribution.manifest.list.v2+json',
-      'application/vnd.docker.distribution.manifest.v2+json',
-      'application/vnd.oci.image.manifest.v1+json',
-    ].join(', '),
-  };
-  if (auth) headers.Authorization = auth;
-  const response = await fetchImpl(`https://registry.bluevaloris.com/v2/${image.image}/manifests/latest`, {
-    headers,
-    redirect: 'error',
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+async function getDigest(image, { env = process.env, fetchImpl = fetch, timeoutMs = 10000 } = {}) {
   try {
-    if (!response.ok) throw new Error(`Registre HTTP ${response.status}`);
-    const digest = response.headers.get('Docker-Content-Digest');
-    if (!digest || !/^sha256:[a-f0-9]{64}$/i.test(digest)) throw new Error('Digest absent ou invalide');
-    return digest;
-  } finally {
-    if (response.body) await response.body.cancel();
+    if (!image.repository || !/^[a-z0-9][a-z0-9._/-]*$/.test(image.repository)) throw new Error();
+    const registry = new URL(env.REGISTRY_URL || 'https://registry.bluevaloris.com');
+    if (!['http:', 'https:'].includes(registry.protocol) || registry.username || registry.password
+      || registry.pathname !== '/' || registry.search || registry.hash) throw new Error();
+    const url = `${registry.origin}/v2/${image.repository}/manifests/latest`;
+    const signal = AbortSignal.timeout(timeoutMs);
+    const headers = {
+      Accept: [
+        'application/vnd.oci.image.index.v1+json',
+        'application/vnd.docker.distribution.manifest.list.v2+json',
+        'application/vnd.docker.distribution.manifest.v2+json',
+        'application/vnd.oci.image.manifest.v1+json',
+      ].join(', '),
+    };
+    const request = async (target, requestHeaders) => fetchImpl(target, {
+      headers: requestHeaders, redirect: 'error', signal,
+    });
+    let response = await request(url, headers);
+    if (response.status === 401) {
+      const challenge = response.headers.get('Www-Authenticate') || '';
+      if (response.body) await response.body.cancel();
+      if (!/^Bearer\s+/i.test(challenge)) throw new Error();
+      const params = {};
+      let rest = challenge.replace(/^Bearer\s+/i, '');
+      while (rest) {
+        const match = /^([a-z]+)="([^"\\]*)"(?:\s*,\s*|$)/i.exec(rest);
+        if (!match || Object.hasOwn(params, match[1].toLowerCase())) throw new Error();
+        params[match[1].toLowerCase()] = match[2];
+        rest = rest.slice(match[0].length);
+      }
+      const realm = new URL(params.realm);
+      if (realm.origin !== registry.origin || realm.username || realm.password || realm.hash
+        || !params.service || params.scope !== `repository:${image.repository}:pull`
+        || !env.REGISTRY_USER || !env.REGISTRY_PASSWORD) throw new Error();
+      realm.searchParams.set('service', params.service);
+      realm.searchParams.set('scope', params.scope);
+      const tokenResponse = await request(realm.href, {
+        Accept: 'application/json',
+        Authorization: `Basic ${Buffer.from(`${env.REGISTRY_USER}:${env.REGISTRY_PASSWORD}`).toString('base64')}`,
+      });
+      let token;
+      try {
+        if (!tokenResponse.ok) throw new Error();
+        const payload = await tokenResponse.json();
+        token = payload.token || payload.access_token;
+        if (typeof token !== 'string' || !token || /[\r\n]/.test(token)) throw new Error();
+      } finally {
+        if (tokenResponse.body && !tokenResponse.bodyUsed) await tokenResponse.body.cancel();
+      }
+      response = await request(url, { ...headers, Authorization: `Bearer ${token}` });
+    }
+    try {
+      if (!response.ok) throw new Error();
+      const digest = response.headers.get('Docker-Content-Digest');
+      if (!digest || !/^sha256:[a-f0-9]{64}$/i.test(digest)) throw new Error();
+      return digest.toLowerCase();
+    } finally {
+      if (response.body) await response.body.cancel();
+    }
+  } catch {
+    throw new Error('Lecture du digest Harbor impossible (dépôt, configuration ou authentification).');
   }
 }
 
@@ -132,7 +170,7 @@ async function detect(apps, { store, digest, log }) {
         log(`${app.key}/${image.role} (${image.image}) : digest ${imageChanged ? 'nouveau ou changé' : 'inchangé'}.`);
       } catch {
         incomplete = true;
-        log(`${app.key}/${image.role} (${image.image}) : vérification impossible (registre, authentification ou PostgreSQL) ; poursuite des autres images.`);
+        log(`${app.key}/${image.role} (${image.image}) : vérification impossible (${image.repository === null ? 'dépôt Harbor non confirmé' : 'registre, authentification ou PostgreSQL'}) ; poursuite des autres images.`);
       }
     }
     const state = changed
