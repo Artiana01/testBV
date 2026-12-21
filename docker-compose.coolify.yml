@@ -1,6 +1,10 @@
 services:
   testbv:
     image: 10.8.0.1:8090/dev/testbv:latest
+    environment:
+      REGISTRY_URL: ${REGISTRY_URL:-https://registry.bluevaloris.com}
+      REGISTRY_USER: ${REGISTRY_USER:-}
+      REGISTRY_PASSWORD: ${REGISTRY_PASSWORD:-}
     pull_policy: always
     restart: unless-stopped
     expose:

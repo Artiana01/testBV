@@ -29,7 +29,7 @@ async function main(args = process.argv.slice(2)) {
   const controller = new AbortController();
   const mailer = createMailer({ dryRun, log });
   let store;
-  let digest = image => getDigest(image, { auth: process.env.REGISTRY_AUTH });
+  let digest = image => getDigest(image);
   if (mock) {
     log('[dry-run] SIMULATION HORS LIGNE : PostgreSQL et registre simulés, aucun appel réseau ni écriture.');
     const fixed = `sha256:${'a'.repeat(64)}`;

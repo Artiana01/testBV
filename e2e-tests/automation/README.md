@@ -4,43 +4,39 @@ Ce dossier ajoute un cycle autonome : lecture des digests `latest`, comparaison 
 file sérielle, nettoyage BuildNivo, notifications SMTP. Il ne démarre pas les serveurs UI,
 ne déploie rien et n'installe aucun cron. Le hub et ses endpoints restent inchangés.
 
-## Images vérifiées dans les Jenkinsfiles locaux
+## Dépôts Harbor et correspondances
 
-Registre commun : `registry.bluevaloris.com`. Les chemins ci-dessous sont relatifs à
-`/media/Volume_57GB/ops/_cicd/`. Une branche indiquée signifie une lecture par
-`git show branche:Jenkinsfile`, sans checkout ni modification du dépôt CI/CD.
+Source locale : `.brief-harbor-repos.txt` (dépôts existants) et `.brief-images-dev.txt`
+(images présentes sur le serveur de développement). Le nom historique indique l'environnement
+attendu ; les domaines cibles documentés par les suites distinguent notamment Portage dev et
+Launchpad staging. Un dépôt staging ne remplace pas automatiquement un dépôt dev absent.
+Tous les dépôts surveillés utilisent le tag `latest`.
 
-| appKey | Port interne | Image front (`:latest`) | Source Jenkinsfile front |
-| --- | --- | --- | --- |
-| buildnivo | 4009 | app-buildnivo-dev | `app-buildnivo-cicd/Jenkinsfile`, `IMAGE_NAME`, ligne 27 |
-| bvtech | 4001 | bluevaloris-tech | `bluevaloris-tech-cicd/Jenkinsfile`, `IMAGE_NAME`, ligne 10, branche `develop` |
-| bvbusiness | 4002 | bvb-frontend-staging | `bvb-frontend-cicd/Jenkinsfile`, `FRONTEND_IMAGE`, ligne 15 |
-| bvinvest | 4003 | bluevaloris-invest-frontend | `bluevaloris-invest-cicd/Jenkinsfile`, `FRONTEND_IMAGE`, ligne 11 |
-| emiragate | 4004 | emiragate-frontend-dev | `emiragate-frontend-cicd/Jenkinsfile`, `APP_IMAGE`, ligne 6 |
-| bvportage | 4005 | bluevaloris-portage-app-v1-staging | `bluevaloris-portage-app-v1-cicd/Jenkinsfile`, `IMAGE_NAME`, ligne 12, branches `dev` et `staging` |
-| bvportageFreelance | 4006 | bluevaloris-portage-app-v1-staging | même frontend et même domaine que bvportage, suite distincte |
-| creerailleurs | 4007 | creerailleurs-front-dev | `creerailleurs-cicd`, branche `develop`, `Jenkinsfile`, `IMAGE_NAME`, ligne 6 |
-| launchpad | 4008 | bluevaloris-tech-staging | `bluevaloris-tech-cicd`, branche `staging`, `Jenkinsfile`, `IMAGE_NAME`, ligne 7 |
-
-| appKey | Image API surveillée (`:latest`) | Source Jenkinsfile API |
+| Application / rôle | Ancien nom d'image (identité conservée) | Nouveau dépôt Harbor |
 | --- | --- | --- |
-| buildnivo | api-buildnivo-dev | `api-buildnivo-cicd`, branche `develop`, `IMAGE_NAME`, ligne 22 |
-| bvtech | bv-tech-api | `bv-tech-api-cicd`, branche `develop`, `IMAGE_NAME`, ligne 6 |
-| bvbusiness | bvb-back-staging | `bvb-backend-cicd`, branche `staging`, `BACKEND_IMAGE`, ligne 15 |
-| bvinvest | bluevaloris-invest-backend | `bluevaloris-invest-cicd`, branche `dev`, `BACKEND_IMAGE`, ligne 12 |
-| emiragate | emiragate-api | `emiragate-api-cicd`, branche `develop`, `APP_IMAGE`, ligne 11 |
-| bvportage | bluevaloris-portage-api-v1 | `bluevaloris-portage-api-v1-cicd`, branche `dev`, `IMAGE_NAME`, ligne 11 |
-| bvportageFreelance | bluevaloris-portage-api-v1 | même API dev que bvportage, suivi indépendant par suite |
-| creerailleurs | creerailleurs-api-devprod | `creer-ailleurs-api-cicd`, branche `develop`, `IMAGE_NAME`, ligne 11 |
-| launchpad | bv-tech-api-staging | `bv-tech-api-cicd`, branche `staging`, `IMAGE_NAME`, ligne 6 |
+| buildnivo / front | app-buildnivo-dev | dev/app-buildnivo |
+| buildnivo / api | api-buildnivo-dev | `dev/api-buildnivo` |
+| bvtech / front | bluevaloris-tech | dev/bluevaloris-tech |
+| bvtech / api | bv-tech-api | dev/bv-tech-api |
+| bvbusiness / front | bvb-frontend-staging | staging/bvb-frontend |
+| bvbusiness / api | bvb-back-staging | staging/bvb-back |
+| bvinvest / front | bluevaloris-invest-frontend | dev/bluevaloris-invest-frontend |
+| bvinvest / api | bluevaloris-invest-backend | dev/bluevaloris-invest-backend |
+| emiragate / front | emiragate-frontend-dev | `dev/emiragate-frontend` |
+| emiragate / api | emiragate-api | `dev/emiragate-api` |
+| bvportage / front | bluevaloris-portage-app-v1-staging | `dev/bluevaloris-portage-app-v1` |
+| bvportage / api | bluevaloris-portage-api-v1 | `dev/bluevaloris-portage-api-v1` |
+| bvportageFreelance / front | bluevaloris-portage-app-v1-staging | `dev/bluevaloris-portage-app-v1` |
+| bvportageFreelance / api | bluevaloris-portage-api-v1 | `dev/bluevaloris-portage-api-v1` |
+| creerailleurs / front | creerailleurs-front-dev | `dev/creerailleurs-front` |
+| creerailleurs / api | creerailleurs-api-devprod | `dev/creerailleurs-api` |
+| launchpad / front | bluevaloris-tech-staging | staging/bluevaloris-tech |
+| launchpad / api | bv-tech-api-staging | staging/bv-tech-api |
 
-Les configurations Playwright confirment les domaines cibles. Le suffixe `staging` de l'image
-Portage est conservé : le Jenkinsfile de la branche `dev` le définit aussi, avec le credential
-`envPortageFrontDev`. Les deux suites ciblent `dev.bluevalorisportage.com` et surveillent donc
-l'API `dev`, sans suffixe `staging`. Launchpad cible `staging.bluevaloristech.com`, avec
-l'API Tech staging ; l'image `launch-pad-api-prod` d'un autre dépôt concerne la production.
-Les neuf projets ont une image API distincte identifiée. Invest construit ses deux images
-dans le même pipeline, contrairement aux autres projets qui ont un dépôt CI/CD backend séparé.
+Correspondances établies à partir de l'image réellement servie à chaque adresse testée. Les deux
+suites Portage ciblent `dev.bluevalorisportage.com`, donc les dépôts `dev/`, malgré le suffixe
+historique `staging` du front. L'API dev de Créer Ailleurs (`dev/creerailleurs-api`, ancien
+`creerailleurs-api-devprod`) est publiée par la branche `develop` et n'est pas déployée sur devserver.
 
 Le digest détecte une publication du tag dans le registre ; il ne confirme pas que le serveur
 a déjà terminé son redéploiement. Aucun accès Jenkins n'est utilisé pendant un cycle.
@@ -64,7 +60,9 @@ Ne jamais versionner un `.env`, afficher ses valeurs ou passer un secret en argu
 | Variable | Usage |
 | --- | --- |
 | `DATABASE_URL` | Base d'historisation existante, commune aux app-servers et au cycle |
-| `REGISTRY_AUTH` | En-tête `Authorization` complet : schéma Basic avec encodage base64 du couple utilisateur/mot de passe, ou Bearer avec un jeton valide ; vide pour un registre public |
+| `REGISTRY_URL` | URL de base Harbor ; défaut `https://registry.bluevaloris.com`, sans chemin, identifiants ou paramètres |
+| `REGISTRY_USER` | Utilisateur Harbor ou compte robot, injecté par environnement |
+| `REGISTRY_PASSWORD` | Mot de passe ou secret du compte robot, injecté par environnement |
 | `SMTP_HOST`, `SMTP_PORT` | Hôte et port SMTP |
 | `SMTP_USER`, `SMTP_PASSWORD` | Authentification SMTP, omise si le relais n'en demande pas |
 | `SMTP_FROM` | Expéditeur |
@@ -73,10 +71,22 @@ Ne jamais versionner un `.env`, afficher ses valeurs ou passer un secret en argu
 | `MAIL_SUMMARY_TO` | Destinataires du récapitulatif, séparés par des virgules |
 | `AUTOMATION_RUN_TIMEOUT_MS` | Délai maximal d'une suite ; défaut quatre heures, plage autorisée une seconde à un jour |
 
-Les Jenkinsfiles utilisent `docker.withRegistry(..., 'docker-registry-creds')` pour une
-authentification utilisateur/mot de passe gérée par Jenkins. Le cycle ne lit ni ce credential,
-ni la configuration Docker : seul `REGISTRY_AUTH` est transmis au registre, sous HTTPS,
-sans suivre de redirection. L'encodage Basic ne chiffre pas le secret.
+La lecture commence sans authentification sur `/v2/<repository>/manifests/latest`.
+Sur HTTP 401, le challenge `Www-Authenticate: Bearer` fournit `realm`, `service` et
+`scope=repository:<repository>:pull`. Le cycle demande un jeton au realm avec Basic construit
+uniquement à partir de `REGISTRY_USER` et `REGISTRY_PASSWORD`, puis réessaie avec Bearer.
+Les réponses `token` et `access_token` sont acceptées. Aucun cache de jetons ni configuration
+Docker/Jenkins n'est utilisé ; `REGISTRY_AUTH` n'est plus utilisé pour l'authentification.
+Le realm doit avoir la même origine que `REGISTRY_URL` pour recevoir les identifiants.
+Toutes les requêtes refusent les redirections et partagent le même délai maximal de dix secondes
+par image. Utiliser HTTPS pour protéger Basic ; une surcharge HTTP explicite reste possible.
+Les erreurs restent génériques, sans réponse brute, secret ou jeton dans les journaux.
+Le compose du dépôt transmet les trois variables au conteneur.
+
+Les quatre types Accept OCI index, Docker manifest-list v2, Docker manifest v2 et OCI manifest
+sont demandés ensemble à chaque lecture, y compris après authentification. La comparaison
+utilise exclusivement `Docker-Content-Digest` (SHA-256), normalisé en minuscules ; aucun choix
+de plateforme ni recalcul à partir du JSON ne change la représentation comparée.
 
 Dans **`e2e-tests/apps/creerailleurs/.env` réel non committé**, mettre manuellement
 `BASE_URL=https://dev.creerailleurs.com`. Le `.env.example` et le fallback de la configuration
@@ -117,8 +127,9 @@ existants ne fournissent pas de réservation atomique commune à l'UI et à l'au
 
 ## Persistance, séquentialité et erreurs
 
-`apps.js` décrit les ports et un tableau `images` de couples `{ role, image }` par projet,
-avec un rôle unique par image. Un projet peut n'avoir qu'une entrée `front`.
+`apps.js` décrit les ports et un tableau `images` de triplets `{ role, image, repository }` par projet,
+avec un rôle unique par image. `image` conserve le nom historique utilisé par `deploy_watch` ;
+`repository` porte le chemin Harbor, ou NULL quand la correspondance est indéterminée. Un projet peut n'avoir qu'une entrée `front`.
 `deploy-watch.js` réutilise **le pool singleton
 de `database/db.js`**, sans créer de nouvelle connexion applicative ou de second pool.
 Le cycle réserve un client de ce pool pour garder le verrou PostgreSQL consultatif
@@ -144,7 +155,16 @@ Les nouvelles lignes API seront créées lors de leur première vérification ho
 | `last_digest text` | Dernier digest dont le run est terminé ; NULL tant qu'aucun run n'est acquitté |
 | `checked_at timestamptz not null` | Date de la dernière lecture réussie du registre et de la comparaison en DB |
 
-Premier passage, changement de nom ou de digest d'au moins une image : suite à tester.
+La migration Harbor conserve les clés `(app_key, role)`, `image_name` et les digests enregistrés.
+Le changement de chemin seul ne déclenche donc aucune suite ; aucune migration de données
+supplémentaire n'est requise. Si Harbor a republié un manifeste avec un autre digest, les suites
+correspondantes seront déclenchées, même si le contenu applicatif est identique. Sans lecture
+réseau et de la base réelle, ce cas reste à vérifier. Avant le premier cycle réel, comparer en
+`--dry-run`. Si toutes les empreintes ont changé à cause du transfert de registre, l'amorçage
+le plus simple est un cycle initial assumé qui teste puis acquitte les nouveaux digests.
+Ne pas vider `deploy_watch`, ce qui forcerait également tous les tests.
+
+Premier passage, changement de nom historique ou de digest d'au moins une image : suite à tester.
 Tous les digests lus avant le lancement sont acquittés ensemble dans une seule requête après
 un run terminé, même échoué, pour éviter une répétition à chaque cron sur la même version.
 Un déploiement survenu pendant le run reste donc détectable au cycle suivant.
@@ -199,15 +219,12 @@ Si le système de fichiers refuse d'exécuter le shim `tsc`, appeler le même co
 avec `node e2e-tests/node_modules/typescript/bin/tsc --noEmit -p CHEMIN_TSCONFIG`
 depuis la racine du dépôt. Les nouveaux scripts sont JavaScript CommonJS, sans nouveau projet TS.
 
-Validation de cette mission : les 16 tests Node et le dry-run sur les neuf apps passent.
-Les cas multi-image couvrent le changement API seul, le changement front seul, le premier
-digest API, le renommage d'image, les erreurs isolées par rôle, l'acquittement complet et
-l'absence d'acquittement partiel. Le client PostgreSQL est simulé : la migration sur la base
-réelle et la validation dans le conteneur restent à effectuer avant le push.
-La vérification TS de Portage Freelance échoue sur une configuration existante
-(`TS5070`, résolution `classic` avec `resolveJsonModule`). Celle d'`e2e-platform` échoue
-sur les dépendances/types absents dans ce checkout (`@playwright/test`, types Node,
-puis erreurs de typage associées). Ces fichiers n'ont pas été modifiés.
+Validation locale de la migration Harbor : 19 tests Node, dont 17 réussis et 2 en échec
+car le module `pg` est absent du checkout (tests SSE chargeant `database/history.js`).
+Aucune dépendance n'a été installée. Les quatre cas registre/migration passent et couvrent
+l'authentification, les erreurs, les en-têtes OCI/multiarchitecture et la conservation des
+identités historiques. Tous les appels registre des tests utilisent un `fetchImpl` simulé.
+Aucune validation contre Harbor ou PostgreSQL réel n'a été effectuée.
 
 ## Cron après validation uniquement
 
@@ -220,3 +237,7 @@ du binaire Node et d'un fichier de logs accessible :
 
 Les variables proviennent du `.env` ignoré ou d'un environnement de service protégé,
 jamais de la ligne cron. Aucun cron n'a été installé par cette mission.
+
+La crontab hors dépôt vise actuellement `test-bluevaloris`, alors que le conteneur se nomme
+`testbv-test-bluevaloris`. Corriger ce nom dans la crontab lors de l'intervention serveur ;
+aucune modification hors dépôt n'est effectuée ici.

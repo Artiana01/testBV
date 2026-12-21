@@ -41,28 +41,108 @@ test('configuration : neuf projets, images nommées et rôles uniques sans champ
   }
 });
 
-test('registre : route, Accept, Authorization, digest et rejet des réponses invalides', async () => {
+test('registre : route Harbor, Accept OCI/multiarch, digest stable et réponses invalides', async () => {
   let cancelled = false;
   const fake = async (url, options) => {
-    assert.equal(url, 'https://registry.bluevaloris.com/v2/app-buildnivo-dev/manifests/latest');
+    assert.equal(url, 'https://registry.bluevaloris.com/v2/dev/app-buildnivo/manifests/latest');
     for (const mediaType of [
       'application/vnd.oci.image.index.v1+json', 'application/vnd.docker.distribution.manifest.list.v2+json',
       'application/vnd.docker.distribution.manifest.v2+json', 'application/vnd.oci.image.manifest.v1+json',
     ]) assert.ok(options.headers.Accept.split(', ').includes(mediaType));
-    assert.equal(options.headers.Authorization, 'Bearer valeur-simulée');
+    assert.equal(options.headers.Authorization, undefined);
     assert.equal(options.redirect, 'error');
-    return { ok: true, headers: new Headers({ 'Docker-Content-Digest': digestA }), body: { cancel: async () => { cancelled = true; } } };
+    return { ok: true, headers: new Headers({ 'Docker-Content-Digest': digestA.toUpperCase() }), body: { cancel: async () => { cancelled = true; } } };
   };
-  assert.equal(await getDigest(APPS[0].images[0], { auth: 'Bearer valeur-simulée', fetchImpl: fake }), digestA);
+  assert.equal(await getDigest(APPS[0].images[0], { env: {}, fetchImpl: fake }), digestA);
   assert.ok(cancelled);
   for (const response of [
     new Response('', { status: 401 }), new Response('', { status: 404 }),
     new Response(''), new Response('', { headers: { 'Docker-Content-Digest': 'invalide' } }),
-  ]) await assert.rejects(getDigest(APPS[0].images[0], { fetchImpl: async () => response }));
-  await assert.rejects(getDigest(APPS[0].images[1], { timeoutMs: 1, fetchImpl: async (url, { signal }) => {
-    assert.ok(url.includes('/api-buildnivo-dev/'));
+  ]) await assert.rejects(getDigest(APPS[0].images[0], { env: {}, fetchImpl: async () => response }));
+  await assert.rejects(getDigest(APPS[0].images[0], { env: {}, timeoutMs: 1, fetchImpl: async (url, { signal }) => {
     await delay(100, undefined, { signal });
   } }));
+});
+
+test('Harbor : challenge Bearer, Basic au realm, token/access_token et surcharge URL', async () => {
+  const { randomUUID } = require('node:crypto');
+  const env = { REGISTRY_URL: 'https://harbor.invalid', REGISTRY_USER: randomUUID(), REGISTRY_PASSWORD: randomUUID() };
+  const image = APPS[0].images[0];
+  for (const key of ['token', 'access_token']) {
+    const token = randomUUID();
+    const calls = [];
+    const first = new Response('', { status: 401, headers: {
+      'Www-Authenticate': `Bearer realm="${env.REGISTRY_URL}/service/token",service="harbor",scope="repository:${image.repository}:pull"`,
+    } });
+    assert.equal(await getDigest(image, { env, fetchImpl: async (url, options) => {
+      calls.push([url, options]);
+      assert.equal(options.redirect, 'error');
+      if (calls.length === 1) {
+        assert.equal(options.headers.Authorization, undefined);
+        return first;
+      }
+      if (calls.length === 2) {
+        const realm = new URL(url);
+        assert.equal(realm.origin + realm.pathname, `${env.REGISTRY_URL}/service/token`);
+        assert.equal(realm.searchParams.get('service'), 'harbor');
+        assert.equal(realm.searchParams.get('scope'), `repository:${image.repository}:pull`);
+        assert.equal(options.headers.Authorization, `Basic ${Buffer.from(`${env.REGISTRY_USER}:${env.REGISTRY_PASSWORD}`).toString('base64')}`);
+        assert.ok(first.bodyUsed);
+        return Response.json({ [key]: token });
+      }
+      assert.equal(url, calls[0][0]);
+      assert.equal(options.headers.Accept, calls[0][1].headers.Accept);
+      assert.equal(options.headers.Authorization, `Bearer ${token}`);
+      assert.equal(options.signal, calls[0][1].signal);
+      return new Response('', { headers: { 'Docker-Content-Digest': digestA } });
+    } }), digestA);
+    assert.equal(calls.length, 3);
+  }
+});
+
+test('Harbor : erreurs isolées, aucun secret exposé ni requête vers un realm externe', async () => {
+  const { randomUUID } = require('node:crypto');
+  const env = { REGISTRY_USER: randomUUID(), REGISTRY_PASSWORD: randomUUID() };
+  const image = APPS[0].images[0];
+  const valid = `Bearer realm="https://registry.bluevaloris.com/service/token",service="harbor",scope="repository:${image.repository}:pull"`;
+  for (const challenge of ['', 'Basic realm="harbor"', valid.replace('registry.bluevaloris.com', 'external.invalid'),
+    valid.replace(':pull', ':push'), valid.replace('service="harbor",', ''), valid + ',realm="duplicate"']) {
+    let calls = 0;
+    await assert.rejects(getDigest(image, { env, fetchImpl: async () => {
+      calls++;
+      return new Response('', { status: 401, headers: { 'Www-Authenticate': challenge } });
+    } }));
+    assert.equal(calls, 1);
+  }
+  for (const tokenResponse of [new Response('', { status: 403 }), Response.json({}), new Response('invalid-json')]) {
+    let calls = 0;
+    await assert.rejects(getDigest(image, { env, fetchImpl: async () => ++calls === 1
+      ? new Response('', { status: 401, headers: { 'Www-Authenticate': valid } }) : tokenResponse }));
+    assert.equal(calls, 2);
+    assert.ok(tokenResponse.bodyUsed);
+  }
+  for (const settings of [{}, { REGISTRY_USER: env.REGISTRY_USER }, { REGISTRY_URL: 'https://invalid.invalid/path' }]) {
+    await assert.rejects(getDigest(image, { env: settings, fetchImpl: async () => new Response('', {
+      status: 401, headers: { 'Www-Authenticate': valid },
+    }) }));
+  }
+  let called = false;
+  await assert.rejects(getDigest({ ...image, repository: null }, { env, fetchImpl: async () => { called = true; } }));
+  assert.equal(called, false);
+  await assert.rejects(getDigest(image, { env, fetchImpl: async () => { throw new Error(env.REGISTRY_PASSWORD); } }),
+    error => !error.message.includes(env.REGISTRY_PASSWORD));
+});
+
+test('migration Harbor : identité historique conservée sans déclenchement collectif', async () => {
+  const previous = Object.fromEntries(APPS.map(app => [app.key, snapshot(app)]));
+  const logs = [];
+  const rows = await detect(APPS, {
+    store: memoryStore(previous), log: line => logs.push(line),
+    digest: image => getDigest(image, { env: {}, fetchImpl: async () => new Response('', { headers: { 'Docker-Content-Digest': digestA } }) }),
+  });
+  assert.ok(rows.every(row => !row.changed));
+  assert.deepEqual(rows.filter(row => row.incomplete), []);
+  assert.ok(!logs.some(line => line.includes('dépôt Harbor non confirmé')));
 });
 
 test('détection : digest changé, identique, premier passage, erreur isolée et DB absente', async () => {
