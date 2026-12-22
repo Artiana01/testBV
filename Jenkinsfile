@@ -7,7 +7,7 @@ pipeline {
 
     environment {
         SONAR_SERVER = "sonar"
-        REGISTRY = "10.8.0.1:8090"
+        REGISTRY = "registry.bluevaloris.com"
         IMAGE_NAME = "dev/testbv"
         DTRACK_URL = "http://10.8.0.1:8096"
         DOCKER_BUILDKIT = "1"
@@ -60,7 +60,7 @@ pipeline {
                         -f Dockerfile .
                 '''
                 script {
-                    docker.withRegistry("http://${REGISTRY}", 'harbor-robot-dev') {
+                    docker.withRegistry("https://${REGISTRY}", 'harbor-robot-dev') {
                         sh 'docker push "$REGISTRY/$IMAGE_NAME:$IMAGE_TAG"'
                     }
                 }
@@ -109,7 +109,7 @@ pipeline {
         stage('Promote latest') {
             steps {
                 script {
-                    docker.withRegistry("http://${REGISTRY}", 'harbor-robot-dev') {
+                    docker.withRegistry("https://${REGISTRY}", 'harbor-robot-dev') {
                         sh '''
                             docker tag "$REGISTRY/$IMAGE_NAME:$IMAGE_TAG" "$REGISTRY/$IMAGE_NAME:latest"
                             docker push "$REGISTRY/$IMAGE_NAME:latest"
