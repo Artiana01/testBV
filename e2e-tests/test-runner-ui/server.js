@@ -23,6 +23,7 @@ function parseRequestUrl(requestUrl) {
 // ── Historisation PostgreSQL ───────────────────────────────────────────────────
 const { connect: dbConnect } = require('../database/db');
 const history = require('../database/history');
+const PLAYWRIGHT_CLI = require.resolve('@playwright/test/cli');
 dbConnect().then(ok => {
   if (ok) console.log('[Hub] DB PostgreSQL connectée ✓');
 }).catch(() => {});
@@ -427,15 +428,8 @@ function runTests(selectedTests, app) {
   history.saveLog(currentRunId, 'start', `🚀 Démarrage des tests ${appLabel}...`);
   history.saveLog(currentRunId, 'cmd',   `npx ${args.join(' ')}`);
 
-  // Sous Windows, spawn('npx.cmd', ..., {shell:false}) plante avec EINVAL - un .cmd
-  // ne peut être lancé sans passer par un shell. shell:true est donc nécessaire sous
-  // Windows (detached:false l'accompagne pour éviter le silence du stdout constaté
-  // avec shell+detached ensemble). Sous Linux/prod, shell:false + npx (sans .cmd)
-  // fonctionne nativement et évite l'avertissement de dépréciation DEP0190.
-  const npxCmd = IS_WINDOWS ? 'npx.cmd' : 'npx';
-  runningProcess = spawn(npxCmd, args, {
+  runningProcess = spawn(process.execPath, [PLAYWRIGHT_CLI, ...args.slice(1)], {
     cwd: ROOT_DIR,
-    shell: IS_WINDOWS,
     detached: !IS_WINDOWS,
     env: { ...process.env, FORCE_COLOR: '0' },
   });
